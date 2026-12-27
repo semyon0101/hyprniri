@@ -1,0 +1,8 @@
+#pragma once
+constexpr char PLUGIN_VERSION[] = "@PROJECT_VERSION@";
+constexpr char HYPRNIRI_SOURCE[] = R"HYPRNIRI(
+@API_SOURCE@
+@MAXIMIZE_SOURCE@
+@WORKSPACE_SOURCE@
+return api
+)HYPRNIRI";

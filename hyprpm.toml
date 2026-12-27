@@ -1,0 +1,12 @@
+[repository]
+name = "hyprniri"
+authors = ["hyprniri contributors"]
+
+[hyprniri]
+description = "Edge-aligned gestures and column controls for Hyprland scrolling"
+authors = ["hyprniri contributors"]
+output = "build/hyprniri.so"
+build = [
+    "cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF",
+    "cmake --build build --target hyprniri"
+]

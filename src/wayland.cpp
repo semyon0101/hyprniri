@@ -1,4 +1,5 @@
 #include "wayland.hpp"
+#include "geometry.hpp"
 #include <hyprland/src/plugins/PluginAPI.hpp>
 #include <hyprland/src/desktop/view/window/Window.hpp>
 #include <hyprland/src/event/EventBus.hpp>
@@ -6,6 +7,7 @@
 #include <hyprland/src/desktop/view/window/WindowFullscreenPolicy.hpp>
 #include <wayland-server-core.h>
 #include <hyprland/src/desktop/state/WindowState.hpp>
+#include <hyprland/src/desktop/state/ViewHitTester.hpp>
 #include <hyprland/src/desktop/view/window/WindowBackend.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/protocols/XDGShell.hpp>
@@ -18,6 +20,45 @@ namespace {
 CHyprSignalListener created, opened, destroyed, closed, titleChanged, fullscreenChanged, rulesChanged;
 bool syncMaximized = false;
 CFunctionHook* geometryHook = nullptr;
+CFunctionHook* inputHook = nullptr;
+
+// Rendering and input must use the same rectangle in logical surface units.
+std::optional<CBox> visibleGeometry(const PHLWINDOW& window, const SP<CWLSurfaceResource>& surface) {
+    if (!syncMaximized || !window || !surface || window->backend().surface() != surface ||
+        window->backend().type() != Desktop::View::eBackendType::WINDOW_BACKEND_WAYLAND) return std::nullopt;
+
+    const auto& state = surface->m_current;
+    const auto box = window->backend().geometry().box;
+    const auto end = box.pos() + box.size();
+    if (state.transform != WL_OUTPUT_TRANSFORM_NORMAL || box.pos() == Vector2D{} ||
+        box.x < 0 || box.y < 0 || box.w <= 0 || box.h <= 0 ||
+        end.x > state.size.x || end.y > state.size.y ||
+        (state.viewport.hasSource && (state.bufferSize.x <= 0 || state.bufferSize.y <= 0))) return std::nullopt;
+    return box;
+}
+
+// Hyprland 0.57.2 already adds the xdg origin in surfaceLocalAt, but
+// windowSurfaceAt tests the main surface at the unadjusted window position.
+SP<CWLSurfaceResource> windowSurfaceAt(const Desktop::CViewHitTester* tester, const Vector2D& pos,
+                                     PHLWINDOW window, Vector2D& local) {
+    const auto original = reinterpret_cast<decltype(&windowSurfaceAt)>(inputHook->m_original);
+    auto hit = original(tester, pos, window, local);
+    if (!syncMaximized || !window || !window->mapped()) return hit;
+    const auto main = window->backend().surface();
+    if (hit && hit != main) return hit; // Keep native popup and subsurface coordinates.
+    const auto crop = visibleGeometry(window, main);
+    if (!crop) return hit;
+
+    // A shadow may exclude the first few pixels from the input region.
+    // Retry even if the original hit test missed the surface at an edge.
+    const auto displayed = window->geometricBox(Desktop::View::IGeometric::GEOMETRIC_GOAL);
+    if (displayed.w <= 0 || displayed.h <= 0) return hit;
+    const Vector2D point{surfaceCoordinate(pos.x - displayed.x, displayed.w, crop->x, crop->w),
+                         surfaceCoordinate(pos.y - displayed.y, displayed.h, crop->y, crop->h)};
+    auto [surface, coords] = main->at(point, true);
+    if (surface) local = coords;
+    return surface;
+}
 
 // Hyprland 0.57.2 assumes maximized clients have no shadow insets.
 // Sample the visible xdg rectangle within the client's viewport instead
@@ -27,19 +68,14 @@ void surfaceUV(Render::IElementRenderer* renderer, Render::CRenderContext& ctx, 
                const Vector2D& unscaled, bool fixScale) {
     const auto original = reinterpret_cast<decltype(&surfaceUV)>(geometryHook->m_original);
     original(renderer, ctx, window, surface, monitor, main, projected, unscaled, fixScale);
-    if (!syncMaximized || !main || !window || !surface || window->backend().surface() != surface ||
-        window->backend().type() != Desktop::View::eBackendType::WINDOW_BACKEND_WAYLAND) return;
-
+    if (!main) return;
+    const auto crop = visibleGeometry(window, surface);
+    if (!crop) return;
     const auto& state = surface->m_current;
-    const auto box = window->backend().geometry().box;
+    const auto& box = *crop;
     const auto end = box.pos() + box.size();
-    if (state.transform != WL_OUTPUT_TRANSFORM_NORMAL || box.pos() == Vector2D{} ||
-        box.x < 0 || box.y < 0 || box.w <= 0 || box.h <= 0 ||
-        end.x > state.size.x || end.y > state.size.y) return;
-
     Vector2D origin, extent{1, 1};
     if (state.viewport.hasSource) {
-        if (state.bufferSize.x <= 0 || state.bufferSize.y <= 0) return;
         const auto scale = Vector2D{1, 1} * state.scale / state.bufferSize;
         origin = state.viewport.source.pos() * scale;
         extent = state.viewport.source.size() * scale;
@@ -158,13 +194,24 @@ void installGeometryHook(void* handle) {
     for (const auto& match : HyprlandAPI::findFunctionsByName(handle, "calculateUVForSurface")) {
         if (!match.demangled.starts_with("Render::IElementRenderer::calculateUVForSurface(")) continue;
         geometryHook = HyprlandAPI::createFunctionHook(handle, match.address, reinterpret_cast<void*>(&surfaceUV));
-        if (geometryHook && geometryHook->hook()) return;
-        break;
+        if (!geometryHook || !geometryHook->hook()) break;
+        for (const auto& candidate : HyprlandAPI::findFunctionsByName(handle, "windowSurfaceAt")) {
+            if (candidate.demangled != "Desktop::CViewHitTester::windowSurfaceAt(Hyprutils::Math::Vector2D const&, "
+                                        "Hyprutils::Memory::CSharedPointer<Desktop::View::CWindow>, Hyprutils::Math::Vector2D&) const") continue;
+            inputHook = HyprlandAPI::createFunctionHook(handle, candidate.address, reinterpret_cast<void*>(&windowSurfaceAt));
+            if (inputHook && inputHook->hook()) return;
+            break;
+        }
+        geometryHook->unhook();
+        geometryHook = nullptr;
+        throw std::runtime_error("Unable to hook CViewHitTester::windowSurfaceAt");
     }
     throw std::runtime_error("Unable to hook IElementRenderer::calculateUVForSurface");
 }
 
 void removeGeometryHook() {
+    if (inputHook) inputHook->unhook();
+    inputHook = nullptr;
     if (geometryHook) geometryHook->unhook();
     geometryHook = nullptr;
 }

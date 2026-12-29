@@ -46,7 +46,9 @@ explicit differences from the internal mode. Applications may draw their
 own decorations when the flag is cleared. For untransformed Wayland buffers,
 the plugin hooks `IElementRenderer::calculateUVForSurface` to exclude shadow
 insets reported in the main surface's xdg window geometry. This keeps the
-content aligned with the compositor border. XWayland is unaffected.
+content aligned with the compositor border. Pointer hit testing uses the
+same rectangle, including when a fixed-size dialog is stretched to fit its
+window. Surfaces without insets and XWayland keep native input handling.
 
 Hyprland 0.57.2 ignores maximize requests sent before the first buffer.
 While native Wayland windows are opening, the plugin observes the two

@@ -21,7 +21,9 @@ Rebuild the library after changing these files.
 The camera hook adjusts `CScrollTapeController::calculateCameraOffset` for
 left alignment. The Wayland adapter hooks `IElementRenderer::calculateUVForSurface`
 to account for client shadow insets when state synchronization is enabled.
-
+The `CViewHitTester::windowSurfaceAt` hook maps pointer positions back into
+the same xdg rectangle. Hyprland 0.57.2 already adds the origin in
+`surfaceLocalAt`. Applying it again there would shift the pointer twice.
 
 The scrolling and rendering code uses version-specific Hyprland interfaces.
 The floating adapter hooks the scrolling fullscreen handler and accesses
@@ -55,3 +57,8 @@ the entire session, including running applications.
 5. With Wayland synchronization enabled, compare the client's maximize button
    with `fullscreenClient` in `hyprctl -j clients`. Check the content edges at
    fractional scale and reopen a client that requests maximization.
+6. Check pointer positions near all four edges in a floating GTK window,
+   a fixed-size dialog and a window without shadow insets. Repeat after
+   maximizing, restoring and toggling `window.sync_maximized`. For a cropped
+   surface, each local coordinate should equal the xdg origin plus the
+   fraction of the displayed window traversed times the xdg extent.

@@ -15,6 +15,17 @@ static Motion tape(std::initializer_list<double> widths, double origin) {
 }
 
 int main() {
+    using hyprniri::surfaceCoordinate;
+    static_assert(surfaceCoordinate(100, 1056, 20, 1056) == 120);
+    static_assert(surfaceCoordinate(100, 944, 9, 944) == 109);
+    static_assert(surfaceCoordinate(100, 1174, 8, 1174) == 108);
+    static_assert(surfaceCoordinate(100, 1920, 0, 1920) == 100);
+    // A fixed-size dialog stretched to the compositor's window bounds.
+    static_assert(surfaceCoordinate(0, 320, 20, 300) == 20);
+    static_assert(surfaceCoordinate(160, 320, 20, 300) == 170);
+    static_assert(surfaceCoordinate(320, 320, 20, 300) == 320);
+    static_assert(surfaceCoordinate(136, 272, 20, 252) == 146);
+
     struct Box { double x, y, w, h; };
     const Box available{0, 34, 1920, 1166};
     for (double gap : {0., 10.}) {

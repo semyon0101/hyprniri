@@ -38,6 +38,12 @@ to the left when it fits. The default keeps Hyprland's centering behavior.
 column into view when the layout overflows. Set it to `"never"` to move only
 as far as needed to reveal the column.
 
+## Workspace focus
+
+When a workspace switch leaves keyboard focus empty, hyprniri restores the
+last focused window on the active scrolling workspace. The pointer stays in
+place. Existing focus, special workspaces and empty workspaces are left alone.
+
 ## Wayland window state
 
 Set `window.sync_maximized = true` to synchronize

@@ -62,3 +62,8 @@ the entire session, including running applications.
    maximizing, restoring and toggling `window.sync_maximized`. For a cropped
    surface, each local coordinate should equal the xdg origin plus the
    fraction of the displayed window traversed times the xdg extent.
+7. Open two half-width windows on workspace 1 and one on the left of
+   workspace 2. Keep the pointer over the right window and swipe to
+   workspace 2. Check that the left window receives keyboard input while
+   the pointer stays on the right. Swipe back and check the right window.
+   Repeat with rapid switches and an empty third workspace.

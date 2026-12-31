@@ -2,6 +2,9 @@
 #include <hyprland/src/desktop/view/window/Window.hpp>
 #include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
 #include <hyprland/src/event/EventBus.hpp>
+#include <hyprland/src/desktop/view/window/WindowBackend.hpp>
+#include <hyprland/src/protocols/core/Compositor.hpp>
+#include <wayland-server-core.h>
 #include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
 #include <hyprland/src/layout/target/WindowTarget.hpp>
 #include "geometry.hpp"
@@ -217,8 +220,46 @@ int maximizeColumn(lua_State*) {
     return 0;
 }
 
+CHyprSignalListener workspaceListener;
+wl_event_source* pendingFocus = nullptr;
+PHLWORKSPACEREF focusTarget;
+
+void cancelPendingFocus() {
+    if (pendingFocus) wl_event_source_remove(pendingFocus);
+    pendingFocus = nullptr;
+    focusTarget.reset();
+}
+
+// Native swipes refocus under the pointer after workspace.active. Wait for
+// that pass and leave existing window and layer focus untouched.
+void restoreWorkspaceFocus(void*) {
+    pendingFocus = nullptr;
+    const auto ws = focusTarget.lock();
+    focusTarget.reset();
+    const auto focus = Desktop::focusState();
+    const auto monitor = focus->monitor();
+    if (!ws || !monitor || monitor->m_activeWorkspace != ws || monitor->m_activeSpecialWorkspace ||
+        !layout(monitor) || focus->window() || focus->surface()) return;
+    const auto window = ws->getLastFocusedWindow();
+    if (window && window->mapped() && !window->isHidden() && window->m_workspace == ws)
+        focus->fullWindowFocus(window, Desktop::FOCUS_REASON_WORKSPACE_CHANGE);
+}
+
+void onWorkspace(const PHLWORKSPACE& workspace) {
+    cancelPendingFocus();
+    const auto window = workspace ? workspace->getLastFocusedWindow() : nullptr;
+    if (!window || !window->mapped()) return;
+    const auto surface = window->backend().surface();
+    if (!surface || !surface->client()) return;
+    auto* loop = wl_display_get_event_loop(wl_client_get_display(surface->client()));
+    focusTarget = workspace;
+    pendingFocus = wl_event_loop_add_idle(loop, restoreWorkspaceFocus, nullptr);
+}
+
 int configure(lua_State* L) {
     release();
+    if (!workspaceListener)
+        workspaceListener = Event::bus()->m_events.workspace.active.listen(onWorkspace);
     inertia = lua_toboolean(L, 1);
     snap = lua_toboolean(L, 2);
     warp = lua_toboolean(L, 3);
@@ -250,6 +291,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {
+    workspaceListener.reset();
+    cancelPendingFocus();
     hyprniri::setMaximizedSync(false);
     hyprniri::removeGeometryHook();
     hyprniri::removeFloatingHook();

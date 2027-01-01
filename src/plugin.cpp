@@ -1,5 +1,6 @@
 #include <hyprland/src/plugins/PluginAPI.hpp>
 #include <hyprland/src/desktop/view/window/Window.hpp>
+#include <hyprland/src/desktop/rule/windowRule/WindowRuleApplicator.hpp>
 #include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/desktop/view/window/WindowBackend.hpp>
@@ -9,6 +10,7 @@
 #include <hyprland/src/layout/target/WindowTarget.hpp>
 #include "geometry.hpp"
 #include "floating.hpp"
+#include "transitions.hpp"
 #include "wayland.hpp"
 #include <hyprland/src/desktop/state/FocusState.hpp>
 #include <hyprland/src/workspace/HLWorkspace.hpp>
@@ -256,6 +258,22 @@ void onWorkspace(const PHLWORKSPACE& workspace) {
     pendingFocus = wl_event_loop_add_idle(loop, restoreWorkspaceFocus, nullptr);
 }
 
+int toggleFullscreen(lua_State*) {
+    const auto window = Desktop::focusState()->window();
+    if (!window || !window->mapped() || !window->m_workspace) return 0;
+
+    const auto& controller = Fullscreen::controller();
+    const auto modes = controller->getFullscreenModes(window);
+    const auto next = modes.internal == Fullscreen::FSMODE_FULLSCREEN ? Fullscreen::FSMODE_NONE : Fullscreen::FSMODE_FULLSCREEN;
+    // The client request path saves and restores maximization per window.
+    // Keep internal-only changes for windows with independent client state.
+    if (window->m_ruleApplicator->syncFullscreen().valueOrDefault() && modes.internal == modes.client)
+        controller->setFullscreenMode(window, std::nullopt, next);
+    else
+        controller->setFullscreenMode(window, next);
+    return 0;
+}
+
 int configure(lua_State* L) {
     release();
     if (!workspaceListener)
@@ -277,7 +295,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     if (std::string(__hyprland_api_get_hash()) != __hyprland_api_get_client_hash())
         throw std::runtime_error("Rebuild hyprniri with the running Hyprland headers");
     for (const auto& [name, callback] : std::initializer_list<std::pair<const char*, lua_CFunction>>{
-             {"setup", hyprniri::setup}, {"_configure", configure}, {"_start", start}, {"_update", update},
+             {"setup", hyprniri::setup}, {"toggle_fullscreen", toggleFullscreen}, {"_configure", configure}, {"_start", start}, {"_update", update},
              {"_finish", finish}, {"_maximize_column", maximizeColumn}}) {
         if (!HyprlandAPI::addLuaFunction(handle, "hyprniri", name, callback))
             throw std::runtime_error("Unable to register hyprniri Lua callbacks");
@@ -285,7 +303,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     installCameraHook(handle);
     installPositionHook(handle);
     hyprniri::installFloatingHook(handle);
-    hyprniri::installGeometryHook(handle);
+    hyprniri::installWaylandHooks(handle);
+    hyprniri::installTransitions(handle);
     renderListener = Event::bus()->m_events.render.stage.listen(onRender);
     return {"hyprniri", "Scrolling gestures and column controls", "hyprniri contributors", PLUGIN_VERSION};
 }
@@ -294,7 +313,8 @@ APICALL EXPORT void PLUGIN_EXIT() {
     workspaceListener.reset();
     cancelPendingFocus();
     hyprniri::setMaximizedSync(false);
-    hyprniri::removeGeometryHook();
+    hyprniri::removeTransitions();
+    hyprniri::removeWaylandHooks();
     hyprniri::removeFloatingHook();
     if (positionHook) positionHook->unhook();
     if (cameraHook) cameraHook->unhook();

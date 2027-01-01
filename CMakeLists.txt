@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(hyprniri VERSION 0.2.7 LANGUAGES CXX)
+project(hyprniri VERSION 0.2.22 LANGUAGES CXX)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(HYPR REQUIRED IMPORTED_TARGET hyprland>=0.57.2)
 pkg_check_modules(LUA REQUIRED IMPORTED_TARGET lua>=5.5)
@@ -11,9 +11,9 @@ file(READ src/maximize.lua MAXIMIZE_SOURCE)
 file(READ src/workspaces.lua WORKSPACE_SOURCE)
 configure_file(src/api.hpp.in api.hpp @ONLY)
 
-add_library(hyprniri MODULE src/plugin.cpp src/floating.cpp src/wayland.cpp)
-# Only this adapter needs the scrolling handler's private visibility snapshot.
-set_source_files_properties(src/floating.cpp PROPERTIES COMPILE_OPTIONS "-fno-access-control")
+add_library(hyprniri MODULE src/plugin.cpp src/floating.cpp src/wayland.cpp src/transitions.cpp src/fadeout.cpp)
+# Limit access to private Hyprland fields to these adapters.
+set_source_files_properties(src/floating.cpp src/fadeout.cpp PROPERTIES COMPILE_OPTIONS "-fno-access-control")
 set_target_properties(hyprniri PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden)
 target_compile_features(hyprniri PRIVATE cxx_std_23)
 target_compile_options(hyprniri PRIVATE -Wall -Wextra)

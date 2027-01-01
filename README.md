@@ -78,7 +78,7 @@ to your configuration. The [example](examples/hyprland.lua) includes these bindi
 | Vertical swipe | Switch workspaces |
 | Super + H / L | Focus the previous or next column |
 | Super + D | Toggle maximization within the usable area |
-| Super + S | Toggle fullscreen |
+| Super + S | Toggle fullscreen and restore the previous maximization state |
 | Super + R | Cycle through configured column widths |
 | Super + I / U | Visit the previous or next workspace |
 

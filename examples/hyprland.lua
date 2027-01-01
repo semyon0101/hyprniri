@@ -25,6 +25,7 @@ if niri and niri.setup then
     floating = { above_fullscreen = true },
     fullscreen = { preserve_window_visibility = true },
   })
+  hl.bind("SUPER + S", niri.toggle_fullscreen)
   hl.bind("SUPER + F", niri.maximize_column)
   hl.bind("SUPER + I", niri.workspace_up)
   hl.bind("SUPER + U", niri.workspace_down)
@@ -37,5 +38,4 @@ end
 hl.bind("SUPER + H", hl.dsp.layout("focus l"))
 hl.bind("SUPER + L", hl.dsp.layout("focus r"))
 hl.bind("SUPER + D", hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle", layout_aware = true }))
-hl.bind("SUPER + S", hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }))
 hl.bind("SUPER + R", hl.dsp.layout("colresize +conf"))

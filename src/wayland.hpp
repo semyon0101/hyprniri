@@ -1,7 +1,7 @@
 #pragma once
 
 namespace hyprniri {
-void installGeometryHook(void* handle);
-void removeGeometryHook();
+void installWaylandHooks(void* handle);
+void removeWaylandHooks();
 void setMaximizedSync(bool enable);
 }

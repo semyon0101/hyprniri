@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(hyprniri VERSION 0.2.22 LANGUAGES CXX)
+project(hyprniri VERSION 0.2.23 LANGUAGES CXX)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(HYPR REQUIRED IMPORTED_TARGET hyprland>=0.57.2)
 pkg_check_modules(LUA REQUIRED IMPORTED_TARGET lua>=5.5)
